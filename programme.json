@@ -25,8 +25,8 @@
       "kurz": { "de": "Bilder per KI vergrößern und schärfen", "en": "Enlarge and sharpen images with AI" },
       "info": { "de": "Vergrößert und verbessert kleine, unscharfe oder verrauschte Bilder mit KI. Eine Grafikkarte beschleunigt die Berechnung.", "en": "Enlarges and improves small, soft or noisy images with AI. A graphics card speeds up processing." } },
     { "id": "gravinator", "name": "Gravinator", "repo": "NatorWorks/Gravinator", "gruppe": "werkstatt", "pakete": ["gravinator"],
-      "kurz": { "de": "Lasergravur für GRBL-Laser", "en": "Laser engraving for GRBL lasers" },
-      "info": { "de": "Steuert Lasergravierer mit GRBL. Mit einstellbarer Laserstärke, schwachem Fokuslicht per Klick und manueller Z-Achse. Oberfläche auf Deutsch und Englisch.", "en": "Controls GRBL laser engravers. With adjustable laser power, a one-click low-power focus light and manual Z axis. Interface in German and English." } },
+      "kurz": { "de": "Lasergravur und CNC-Fräsen mit GRBL", "en": "Laser engraving and CNC milling with GRBL" },
+      "info": { "de": "Steuert Lasergravierer mit GRBL. Mit einstellbarer Laserstärke, schwachem Fokuslicht per Klick und manueller Z-Achse. Neu ab Version 1.1: Carvinator zum Fräsen mit der CNC 3018, mit Vorschau und 3D-Reliefs aus Fotos.", "en": "Controls GRBL laser engravers. With adjustable laser power, a one-click low-power focus light and manual Z axis. New from version 1.1: Carvinator for milling with the CNC 3018, with preview and 3D reliefs from photos." } },
     { "id": "plottinator", "name": "Plottinator", "repo": "NatorWorks/Plottinator", "gruppe": "werkstatt", "pakete": ["plottinator"],
       "kurz": { "de": "Schneiden mit Silhouette-Plottern", "en": "Cutting with Silhouette plotters" },
       "info": { "de": "Entwirft Schneidevorlagen und schickt sie per USB oder Bluetooth an Silhouette-Schneideplotter. Oberfläche auf Deutsch und Englisch.", "en": "Lets you design cutting files and send them to Silhouette cutting plotters via USB or Bluetooth. Interface in German and English." } }
