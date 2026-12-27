@@ -109,7 +109,6 @@ pub struct Hub {
     dialog: Option<Dialog>,
     gross: Option<Gross>,
     hub_neu: bool,
-    bilder_seit_start: u8,
 }
 
 fn jetzt() -> u64 {
@@ -166,7 +165,6 @@ impl Hub {
             dialog: None,
             gross: None,
             hub_neu: false,
-            bilder_seit_start: 0,
         };
         // Reste abgebrochener Downloads
         let _ = std::fs::remove_dir_all(system::cache().join("downloads"));
@@ -1096,14 +1094,6 @@ fn streifen(ui: &mut Ui, c: Color32, f: impl FnOnce(&mut Ui)) {
 impl eframe::App for Hub {
     fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
         self.post(ctx);
-        // Unter X11 wirkt das Maximieren erst, wenn das Fenster zu sehen ist.
-        if self.bilder_seit_start < 6 {
-            self.bilder_seit_start += 1;
-            if self.bilder_seit_start >= 3 && ctx.input(|i| i.viewport().maximized) != Some(true) {
-                ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true));
-            }
-            ctx.request_repaint_after(Duration::from_millis(60));
-        }
         // Bleibt der Hub offen, sucht er alle sechs Stunden von selbst.
         if !self.prueft && self.s.geprueft > 0 && jetzt().saturating_sub(self.s.geprueft) > 6 * STUNDE && self.pruef_fehler.is_none() {
             self.pruefen();

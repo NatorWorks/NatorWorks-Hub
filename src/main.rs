@@ -39,7 +39,8 @@ fn main() {
     system::aufraeumen();
     let icon = eframe::icon_data::from_png_bytes(symbol("hub").unwrap()).unwrap();
     let o = eframe::NativeOptions {
-        viewport: eframe::egui::ViewportBuilder::default().with_title("NatorWorks Hub").with_app_id("natorworks-hub").with_inner_size([1160.0, 780.0]).with_min_inner_size([720.0, 480.0]).with_maximized(true).with_icon(icon),
+        viewport: eframe::egui::ViewportBuilder::default().with_title("NatorWorks Hub").with_app_id("natorworks-hub").with_inner_size([1160.0, 700.0]).with_min_inner_size([720.0, 480.0]).with_icon(icon),
+        centered: true,
         ..Default::default()
     };
     if let Err(e) = eframe::run_native("natorworks-hub", o, Box::new(|cc| Ok(Box::new(app::Hub::neu(cc))))) {

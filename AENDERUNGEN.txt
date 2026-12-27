@@ -1,5 +1,8 @@
 NatorWorks Hub – Änderungen
 
+Version 1.0.5 (28.12.2026)
+- Der Hub startet in einem normalen Fenster statt maximiert
+
 Version 1.0.4 (27.12.2026)
 - Neu für Windows: NatorWorks-Hub-portable.exe läuft ohne Installation und
   aktualisiert sich selbst
