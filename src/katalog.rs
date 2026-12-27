@@ -83,7 +83,8 @@ pub enum Art {
 
 /// Sucht aus den Release-Dateien das passende Paket. `distro` sind die Kennungen
 /// des Systems in absteigender Nähe, z. B. ["linuxmint", "ubuntu", "debian"].
-pub fn passendes_paket(assets: &[Asset], sys: System, distro: &[String]) -> Option<(Asset, Art)> {
+/// `portable` sucht unter Windows die Fassung ohne Installation statt des Setups.
+pub fn passendes_paket(assets: &[Asset], sys: System, distro: &[String], portable: bool) -> Option<(Asset, Art)> {
     let mut best: Option<(i32, &Asset, Art)> = None;
     for a in assets {
         let n = a.name.to_lowercase();
@@ -107,7 +108,7 @@ pub fn passendes_paket(assets: &[Asset], sys: System, distro: &[String]) -> Opti
             _ => continue,
         };
         if art == Art::Windows {
-            if n.contains("portable") {
+            if n.contains("portable") != portable {
                 continue;
             }
             if n.contains("setup") || n.contains("install") {
@@ -206,7 +207,7 @@ mod tests {
     fn wahl(n: &[&str], s: System, d: &[&str]) -> Option<String> {
         let v: Vec<_> = n.iter().map(|x| a(x)).collect();
         let d: Vec<_> = d.iter().map(|x| x.to_string()).collect();
-        passendes_paket(&v, s, &d).map(|x| x.0.name)
+        passendes_paket(&v, s, &d, false).map(|x| x.0.name)
     }
     #[test]
     fn katalog() {
@@ -243,6 +244,9 @@ mod tests {
         assert_eq!(wahl(&alle, System::Rpm, &["fedora"]).unwrap(), "x-1.fc43.x86_64.rpm");
         assert_eq!(wahl(&alle, System::Windows, &[]).unwrap(), "x-1-setup.exe");
         assert_eq!(wahl(&alle, System::AndereLinux, &["arch"]).unwrap(), "x-1.AppImage");
+        let win: Vec<Asset> = ["x-1-setup.exe", "x-portable.exe"].iter().map(|n| a(n)).collect();
+        assert_eq!(passendes_paket(&win, System::Windows, &[], true).unwrap().0.name, "x-portable.exe");
+        assert!(passendes_paket(&win[..1], System::Windows, &[], true).is_none());
         assert_eq!(wahl(&["x.deb"], System::Rpm, &["fedora"]), None);
         assert_eq!(wahl(&["x.deb"], System::Windows, &[]), None);
     }

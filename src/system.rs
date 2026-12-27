@@ -293,6 +293,10 @@ mod imp {
         }
     }
 
+    pub fn portabel() -> bool {
+        false
+    }
+    pub fn aufraeumen() {}
     pub fn oeffnen(url: &str) {
         let _ = los(&["xdg-open".into(), url.into()]);
     }
@@ -428,6 +432,10 @@ mod imp {
             .map(|a| {
                 let d = a.datei.to_string_lossy().into_owned();
                 let schalter = stille_schalter(&a.datei);
+                if a.id == HUB_ID && portabel() {
+                    ersetzen(&a.datei).map_err(|e| SysFehler::Fehlgeschlagen(e.to_string()))?;
+                    return Ok(Merker { tag: a.tag.clone(), version: String::new(), paket: String::new() });
+                }
                 if a.id == HUB_ID {
                     // Das Setup wartet, bis der Hub beendet ist, und startet ihn danach neu.
                     shell(&d, "/S /NEUSTART", false)?;
@@ -503,6 +511,43 @@ mod imp {
         let _ = shell(url, "", false);
     }
     pub fn neustart() {}
+    /// Läuft der Hub ohne Installation? Neben dem installierten Hub liegt sein Deinstallationsprogramm.
+    pub fn portabel() -> bool {
+        std::env::current_exe().is_ok_and(|p| !p.with_file_name("Uninstall.exe").exists())
+    }
+    fn daneben(p: &Path, endung: &str) -> PathBuf {
+        let mut s = p.as_os_str().to_owned();
+        s.push(endung);
+        s.into()
+    }
+    /// Tauscht die laufende Datei aus und startet die neue. Windows erlaubt das Umbenennen, nicht das Überschreiben.
+    fn ersetzen(neu: &Path) -> std::io::Result<()> {
+        let ich = std::env::current_exe()?;
+        let (kopie, alt) = (daneben(&ich, ".neu"), daneben(&ich, ".alt"));
+        std::fs::copy(neu, &kopie)?;
+        let _ = std::fs::remove_file(&alt);
+        std::fs::rename(&ich, &alt)?;
+        if let Err(e) = std::fs::rename(&kopie, &ich) {
+            let _ = std::fs::rename(&alt, &ich);
+            return Err(e);
+        }
+        std::process::Command::new(&ich).spawn().map(|_| ())
+    }
+    /// Entfernt nach einem Update die alte Datei, sobald der alte Hub beendet ist.
+    pub fn aufraeumen() {
+        let Ok(ich) = std::env::current_exe() else { return };
+        let alt = daneben(&ich, ".alt");
+        if alt.exists() {
+            std::thread::spawn(move || {
+                for _ in 0..40 {
+                    if std::fs::remove_file(&alt).is_ok() {
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(500));
+                }
+            });
+        }
+    }
     pub fn meldung(t: &str) {
         unsafe {
             MessageBoxW(std::ptr::null_mut(), w(t).as_ptr(), w("NatorWorks Hub").as_ptr(), MB_ICONERROR);

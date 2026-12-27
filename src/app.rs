@@ -309,7 +309,7 @@ impl Hub {
     fn paket(&self, id: &str) -> Option<(Asset, Art, String)> {
         let r = self.s.releases.get(id)?.as_ref()?;
         let sys = if id == HUB_ID && std::env::var_os("APPIMAGE").is_some() { System::AndereLinux } else { self.sys };
-        katalog::passendes_paket(&r.assets, sys, &self.distro).map(|(a, k)| (a, k, r.tag.clone()))
+        katalog::passendes_paket(&r.assets, sys, &self.distro, id == HUB_ID && system::portabel()).map(|(a, k)| (a, k, r.tag.clone()))
     }
     fn stand(&self, id: &str) -> Stand {
         let paket = self.paket(id);
@@ -398,7 +398,7 @@ impl Hub {
                 }
             }
             // Das Windows-Setup des Hubs läuft noch und braucht seine Datei.
-            if !(cfg!(windows) && auf.iter().any(|a| a.id == HUB_ID)) {
+            if system::portabel() || !(cfg!(windows) && auf.iter().any(|a| a.id == HUB_ID)) {
                 let _ = std::fs::remove_dir_all(&ordner);
             }
             send(Meldung::AuftragEnde);

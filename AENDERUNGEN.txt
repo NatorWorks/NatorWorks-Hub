@@ -1,5 +1,9 @@
 NatorWorks Hub – Änderungen
 
+Version 1.0.4 (27.12.2026)
+- Neu für Windows: NatorWorks-Hub-portable.exe läuft ohne Installation und
+  aktualisiert sich selbst
+
 Version 1.0.3 (27.12.2026)
 - Screenshots sind sofort zu sehen: Kleine Vorschaubilder sind fest eingebaut, große
   Bilder werden erst beim Anklicken geladen

@@ -81,4 +81,6 @@ fi
 mkdir build/win; cp target/x86_64-pc-windows-gnu/release/natorworks-hub.exe packaging/setup.nsi packaging/hub.ico build/win/
 for f in LICENSE DRITTLIZENZEN.txt AENDERUNGEN.txt; do sed 's/$/\r/' $f > build/win/${f%.txt}.txt; done
 (cd build/win && makensis -V2 -DVERSION=$V -DAUSGABE=../../dist/NatorWorks-Hub-$V-Setup.exe setup.nsi)
+# Windows ohne Installation: das Programm ist eine einzelne Datei. Der Name bleibt bei Updates gleich.
+cp target/x86_64-pc-windows-gnu/release/natorworks-hub.exe dist/NatorWorks-Hub-portable.exe
 cd dist && sha256sum * > SHA256SUMS && ls -l

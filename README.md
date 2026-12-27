@@ -18,6 +18,7 @@ Die Pakete stehen unter [Releases](../../releases/latest):
 - **Fedora:** `natorworks-hub-….x86_64.rpm`
 - **Andere Linux-Systeme:** `NatorWorks-Hub-…-x86_64.AppImage`
 - **Windows 10 und 11:** `NatorWorks-Hub-…-Setup.exe`
+- **Ohne Installation:** unter Windows `NatorWorks-Hub-portable.exe` starten, unter Linux das `.AppImage` ausführbar machen und starten
 
 Der Hub verbindet sich nur mit GitHub. Jede Datei wird vor der Installation per SHA-256 geprüft.
 
