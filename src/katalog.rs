@@ -186,10 +186,11 @@ pub fn readme_bilder(text: &str, en: bool) -> Vec<String> {
     for (_, p) in stellen {
         let p = p.split(['?', '#']).next().unwrap_or("").trim_start_matches("./").trim_start_matches('/').replace(' ', "%20");
         let klein = p.to_lowercase();
-        let worte: Vec<&str> = klein.split(|c: char| !c.is_alphanumeric()).collect();
+        // Ziffern trennen mit, damit auch „icon256.png“ als Symbol erkannt wird.
+        let worte: Vec<&str> = klein.split(|c: char| !c.is_alphabetic()).collect();
         let fremd: &[&str] = if en { &["de", "deutsch", "german"] } else { &["en", "englisch", "english"] };
         let bild = [".png", ".jpg", ".jpeg", ".webp"].iter().any(|e| klein.ends_with(e));
-        if bild && !p.contains("://") && !p.contains("..") && !p.contains('\\') && !worte.iter().any(|w| fremd.contains(w) || ["logo", "icon", "badge"].contains(w)) && !v.contains(&p) {
+        if bild && !p.contains("://") && !p.contains("..") && !p.contains('\\') && !worte.iter().any(|w| fremd.contains(w) || ["logo", "icon", "symbol", "badge"].contains(w)) && !v.contains(&p) {
             v.push(p);
         }
     }
@@ -218,7 +219,7 @@ mod tests {
     }
     #[test]
     fn readme() {
-        let t = "<img src=\"https://github.com/user-attachments/x.png\" />\n# <img src=\"a/logo.png\"> X ![Eins (1)](docs/1-de.jpg)\n| ![b](./bilder/de/2.png \"Titel\") | <img width='3' src='docs/3.PNG?raw=true'> |\n![e](docs/1-en.jpg) ![s](x.svg) ![b](bilder/de/2.png) ![f](../../y.png) ![offen](";
+        let t = "<img src=\"https://github.com/user-attachments/x.png\" />\n# <img src=\"a/logo.png\"> X ![Eins (1)](docs/1-de.jpg)\n| ![b](./bilder/de/2.png \"Titel\") | <img width='3' src='docs/3.PNG?raw=true'> |\n![e](docs/1-en.jpg) ![s](x.svg) <img src=\"icon256.png\"> ![l](logo_128x128.png) ![b](bilder/de/2.png) ![f](../../y.png) ![offen](";
         assert_eq!(readme_bilder(t, false), ["docs/1-de.jpg", "bilder/de/2.png", "docs/3.PNG"]);
         assert_eq!(readme_bilder(t, true), ["docs/3.PNG", "docs/1-en.jpg"]);
     }

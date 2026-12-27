@@ -258,7 +258,9 @@ impl Hub {
                             let marke = o.join("geprueft");
                             // Ohne Bilder wird viel früher wieder nachgesehen.
                             let frist = Duration::from_secs(if da == 0 { STUNDE / 6 } else { 12 * STUNDE });
-                            let frisch = std::fs::metadata(&marke).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|e| e < frist);
+                            // Eine neue Hub-Version holt alle Bilder einmal frisch.
+                            let gleich = std::fs::read(&marke).is_ok_and(|v| v == env!("CARGO_PKG_VERSION").as_bytes());
+                            let frisch = gleich && std::fs::metadata(&marke).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|e| e < frist);
                             if frisch && !neu {
                                 return;
                             }
@@ -274,7 +276,7 @@ impl Hub {
                             if let Ok(b) = netz::projektdatei(&p.repo, "icon.png", 4 << 20) {
                                 let _ = std::fs::write(o.join("icon"), b);
                             }
-                            let _ = std::fs::write(marke, "");
+                            let _ = std::fs::write(marke, env!("CARGO_PKG_VERSION"));
                             zeigen();
                         });
                     }
@@ -497,13 +499,17 @@ fn bilder_holen(repo: &str, en: bool) -> Result<Vec<Vec<u8>>, Fehler> {
     for readme in [if en { "README.en.md" } else { "README.de.md" }, "README.md"] {
         let Some(t) = eine(readme)? else { continue };
         for pfad in katalog::readme_bilder(&String::from_utf8_lossy(&t), en).iter().take(MAX_SHOTS) {
-            v.extend(eine(pfad)?);
+            // Kleine Bilder sind Symbole oder Abzeichen, keine Screenshots.
+            v.extend(eine(pfad)?.filter(|b| gross_genug(b)));
         }
         if !v.is_empty() {
             break;
         }
     }
     Ok(v)
+}
+fn gross_genug(b: &[u8]) -> bool {
+    image::ImageReader::new(std::io::Cursor::new(b)).with_guessed_format().ok().and_then(|r| r.into_dimensions().ok()).is_some_and(|(w, _)| w >= 500)
 }
 fn glatt() -> egui::TextureOptions {
     egui::TextureOptions { mipmap_mode: Some(egui::TextureFilter::Linear), ..egui::TextureOptions::LINEAR }
@@ -578,13 +584,11 @@ fn hauptknopf(ui: &mut Ui, t: &str) -> egui::Response {
 fn knopf(ui: &mut Ui, t: &str) -> egui::Response {
     ui.button(t).on_hover_cursor(egui::CursorIcon::PointingHand)
 }
-/// Bild so einpassen, dass es das Feld füllt (Ränder werden abgeschnitten).
-fn fuellen(ui: &Ui, t: &TextureHandle, r: Rect) {
-    let (g, a) = (t.size_vec2(), r.width() / r.height());
-    let b = g.x / g.y;
-    // Oben angeschnitten: Bei Programmfenstern ist der obere Rand wichtiger.
-    let uv = if b > a { Rect::from_min_max(Pos2::new(0.5 - a / b / 2.0, 0.0), Pos2::new(0.5 + a / b / 2.0, 1.0)) } else { Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, b / a)) };
-    egui::Image::new(t).uv(uv).corner_radius(CornerRadius::same(8)).paint_at(ui, r);
+/// Bild vollständig in das Feld einpassen, ohne etwas abzuschneiden.
+fn einpassen(ui: &Ui, t: &TextureHandle, r: Rect) {
+    let g = t.size_vec2();
+    ui.painter().rect_filled(r, 8.0, SEITE);
+    egui::Image::new(t).corner_radius(CornerRadius::same(6)).paint_at(ui, Rect::from_center_size(r.center(), g * (r.width() / g.x).min(r.height() / g.y)));
 }
 
 impl Hub {
@@ -798,7 +802,7 @@ impl Hub {
         let (r, resp) = ui.allocate_exact_size(g, Sense::click());
         match self.shots.get(&p.id).filter(|s| !s.is_empty()) {
             Some(s) => {
-                fuellen(ui, &s[0].klein, r);
+                einpassen(ui, &s[0].klein, r);
                 let hell = resp.hovered() || resp.has_focus();
                 ui.painter().rect_stroke(r, 8.0, Stroke::new(if hell { 2.0_f32 } else { 1.0 }, if hell { GELB } else { RAND }), StrokeKind::Inside);
                 if s.len() > 1 {
