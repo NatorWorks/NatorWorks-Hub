@@ -1,0 +1,10 @@
+NatorWorks Hub – Änderungen
+
+Version 1.0.0 (27.12.2026)
+- Erste Fassung für Linux und Windows
+- Zeigt alle zehn Nator-Programme mit Kurzinfo und Screenshots zum Vergrößern
+- Lädt die Programme von GitHub, prüft sie per SHA-256 und installiert sie
+- Findet neue Versionen und aktualisiert einzelne oder alle Programme
+- Öffnet und entfernt installierte Programme
+- Aktualisiert sich selbst
+- Oberfläche auf Deutsch und Englisch

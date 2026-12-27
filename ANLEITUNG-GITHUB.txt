@@ -1,0 +1,29 @@
+NatorWorks Hub auf GitHub einrichten
+
+1. DEN HUB SELBST
+   - Öffentliches Projekt anlegen: NatorWorks/NatorWorks-Hub (genau so geschrieben)
+   - Den Inhalt dieses Ordners hochladen. programme.json muss ganz oben liegen.
+   - Release mit dem Tag v1.0.0 anlegen und alle Installationspakete anhängen.
+
+2. JEDES PROGRAMM
+   - Öffentliches Projekt mit genau diesem Namen anlegen:
+     Alignator, Astronator, HDRminator, Illuminator, Panoraminator,
+     Rawinator, Retouchinator, Upscalinator, Gravinator, Plottinator
+   - Release anlegen. Der Tag ist die Versionsnummer des Programms, z. B. v1.0.0.
+   - Pakete (.deb, .rpm, .AppImage, -Setup.exe) an das Release anhängen.
+     Die Dateinamen dürfen bleiben, wie sie sind. Der Hub erkennt das passende Paket.
+   - Das Release nicht als "Pre-release" markieren, sonst findet der Hub es nicht.
+
+3. SCREENSHOTS
+   - Im Projekt des Programms den Ordner "screenshots" anlegen (klein geschrieben).
+   - Bilder darin 1.png, 2.png, 3.png, 4.png nennen (.jpg geht auch).
+     Nummer 1 ist das Vorschaubild. Es dürfen höchstens vier sein, je bis 20 MB.
+   - Wer möchte, legt ganz oben noch das Programmsymbol als icon.png dazu.
+
+4. UPDATES
+   - Neues Release mit höherer Versionsnummer anlegen, z. B. v1.0.1.
+   - Der Text des Releases erscheint im Hub unter "Was ist neu?".
+
+5. TEXTE ÄNDERN ODER EIN NEUES PROGRAMM AUFNEHMEN
+   - Nur programme.json im Projekt NatorWorks-Hub bearbeiten.
+     Der Hub übernimmt sie bei der nächsten Suche, ein neuer Hub ist nicht nötig.

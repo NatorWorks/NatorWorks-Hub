@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.natorworks.hub</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>NatorWorks Hub</name>
+  <summary>Install and update all Nator programs</summary>
+  <summary xml:lang="de">Alle Nator-Programme installieren und aktualisieren</summary>
+  <developer id="io.github.natorworks"><name>Sascha Pape</name></developer>
+  <description>
+    <p>One place to install, update and open every Nator program for astrophotography, photo editing and the workshop.</p>
+    <p xml:lang="de">Alle Nator-Programme für Astrofotografie, Fotobearbeitung und Werkstatt an einem Ort installieren, aktualisieren und öffnen.</p>
+  </description>
+  <launchable type="desktop-id">natorworks-hub.desktop</launchable>
+  <url type="homepage">https://github.com/NatorWorks</url>
+  <content_rating type="oars-1.1"/>
+  <releases><release version="1.0.0" date="2026-12-27"/></releases>
+</component>

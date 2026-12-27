@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN" "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>NatorWorks</vendor>
+  <vendor_url>https://github.com/NatorWorks</vendor_url>
+  <action id="io.github.natorworks.hub.install">
+    <description>Install or remove programs</description>
+    <description xml:lang="de">Programme installieren oder entfernen</description>
+    <message>NatorWorks Hub needs your password to install or remove programs.</message>
+    <message xml:lang="de">Der NatorWorks Hub braucht dein Passwort, um Programme zu installieren oder zu entfernen.</message>
+    <icon_name>natorworks-hub</icon_name>
+    <defaults><allow_any>auth_admin</allow_any><allow_inactive>auth_admin</allow_inactive><allow_active>auth_admin</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/natorworks-hub/hub-helper</annotate>
+  </action>
+</policyconfig>

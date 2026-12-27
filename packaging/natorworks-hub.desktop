@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=NatorWorks Hub
+GenericName=Program installer
+GenericName[de]=Programm-Installation
+Comment=Install and update all Nator programs
+Comment[de]=Alle Nator-Programme installieren und aktualisieren
+Exec=natorworks-hub
+Icon=natorworks-hub
+Terminal=false
+Categories=System;PackageManager;
+Keywords=nator;install;update;aktualisieren;
+StartupWMClass=natorworks-hub
