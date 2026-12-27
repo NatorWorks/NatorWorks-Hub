@@ -15,10 +15,13 @@ NatorWorks Hub auf GitHub einrichten
    - Das Release nicht als "Pre-release" markieren, sonst findet der Hub es nicht.
 
 3. SCREENSHOTS
-   - Im Projekt des Programms den Ordner "screenshots" anlegen (klein geschrieben).
-   - Bilder darin 1.png, 2.png, 3.png, 4.png nennen (.jpg geht auch).
-     Nummer 1 ist das Vorschaubild. Es dürfen höchstens vier sein, je bis 20 MB.
-   - Wer möchte, legt ganz oben noch das Programmsymbol als icon.png dazu.
+   - Der Hub zeigt von selbst die Bilder, die in der README.md des Programms
+     eingebunden sind, in derselben Reihenfolge und höchstens acht. Das erste ist
+     das Vorschaubild. Für Deutsch gilt zuerst README.de.md, für Englisch README.en.md.
+   - Wer im Hub andere Bilder zeigen möchte, legt einen Ordner "screenshots" mit
+     1.png, 2.png, 3.png ... an (.jpg geht auch). Er hat dann Vorrang.
+   - Eigenes Programmsymbol: ganz oben im Projekt als icon.png ablegen.
+   - Bilder aus privaten Projekten kann der Hub nicht laden.
 
 4. UPDATES
    - Neues Release mit höherer Versionsnummer anlegen, z. B. v1.0.1.

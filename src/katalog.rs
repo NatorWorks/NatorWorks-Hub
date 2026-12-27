@@ -162,6 +162,40 @@ pub fn update_noetig(installiert: &str, tag: &str, m: Option<&Merker>) -> bool {
     hat_zahlen(tag) && hat_zahlen(installiert) && zahlen(tag) > zahlen(installiert)
 }
 
+/// Bildpfade aus einer README in ihrer Reihenfolge. Nur Dateien aus dem Projekt selbst,
+/// keine Logos und keine Bilder, die im Namen die andere Sprache tragen.
+pub fn readme_bilder(text: &str, en: bool) -> Vec<String> {
+    let mut v: Vec<String> = vec![];
+    let mut stellen: Vec<(usize, &str)> = vec![];
+    for (i, _) in text.match_indices("![") {
+        if let Some(p) = text[i..].find("](").map(|k| i + k + 2) {
+            let r = &text[p..];
+            let ende = if r.starts_with('<') { r.find('>') } else { r.find([')', ' ', '\n']) };
+            stellen.extend(ende.map(|e| (i, r[..e].trim_start_matches('<'))));
+        }
+    }
+    for (i, _) in text.match_indices("<img") {
+        let tag = &text[i..i + text[i..].find('>').unwrap_or(0)];
+        for q in ['"', '\''] {
+            if let Some((_, r)) = tag.split_once(&format!("src={q}")) {
+                stellen.extend(r.split_once(q).map(|x| (i, x.0)));
+            }
+        }
+    }
+    stellen.sort_by_key(|s| s.0);
+    for (_, p) in stellen {
+        let p = p.split(['?', '#']).next().unwrap_or("").trim_start_matches("./").trim_start_matches('/').replace(' ', "%20");
+        let klein = p.to_lowercase();
+        let worte: Vec<&str> = klein.split(|c: char| !c.is_alphanumeric()).collect();
+        let fremd: &[&str] = if en { &["de", "deutsch", "german"] } else { &["en", "englisch", "english"] };
+        let bild = [".png", ".jpg", ".jpeg", ".webp"].iter().any(|e| klein.ends_with(e));
+        if bild && !p.contains("://") && !p.contains("..") && !p.contains('\\') && !worte.iter().any(|w| fremd.contains(w) || ["logo", "icon", "badge"].contains(w)) && !v.contains(&p) {
+            v.push(p);
+        }
+    }
+    v
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -181,6 +215,12 @@ mod tests {
         assert!(lesen(&boese.replace("Fremd/X", "NatorWorks/../X")).is_none());
         assert!(lesen(&boese.replace("Fremd/X", "NatorWorks/X")).is_some());
         assert!(lesen(&boese.replace("Fremd/X", "NatorWorks/X").replace("[\"x\"]", "[\"-x\"]")).is_none());
+    }
+    #[test]
+    fn readme() {
+        let t = "<img src=\"https://github.com/user-attachments/x.png\" />\n# <img src=\"a/logo.png\"> X ![Eins (1)](docs/1-de.jpg)\n| ![b](./bilder/de/2.png \"Titel\") | <img width='3' src='docs/3.PNG?raw=true'> |\n![e](docs/1-en.jpg) ![s](x.svg) ![b](bilder/de/2.png) ![f](../../y.png) ![offen](";
+        assert_eq!(readme_bilder(t, false), ["docs/1-de.jpg", "bilder/de/2.png", "docs/3.PNG"]);
+        assert_eq!(readme_bilder(t, true), ["docs/3.PNG", "docs/1-en.jpg"]);
     }
     #[test]
     fn versionen() {

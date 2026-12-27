@@ -1,5 +1,10 @@
 NatorWorks Hub – Änderungen
 
+Version 1.0.1 (27.12.2026)
+- Behoben: Es wurden keine Screenshots angezeigt. Der Hub übernimmt jetzt die Bilder
+  von der Projektseite (README) jedes Programms, passend zur gewählten Sprache
+- Bis zu acht Bilder pro Programm statt vier
+
 Version 1.0.0 (27.12.2026)
 - Erste Fassung für Linux und Windows
 - Zeigt alle zehn Nator-Programme mit Kurzinfo und Screenshots zum Vergrößern

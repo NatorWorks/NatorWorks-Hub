@@ -21,7 +21,7 @@ const GRUEN: Color32 = Color32::from_rgb(0x7f, 0xcf, 0x9a);
 const ROT: Color32 = Color32::from_rgb(0xff, 0x94, 0x80);
 
 const SPENDE: &str = "https://www.paypal.me/saschapape";
-const MAX_SHOTS: usize = 4;
+const MAX_SHOTS: usize = 8;
 const STUNDE: u64 = 3600;
 
 #[derive(Serialize, Deserialize, Default)]
@@ -50,7 +50,7 @@ enum Meldung {
     Fertig(String, Option<Merker>),
     Fehler(String, String),
     AuftragEnde,
-    Shots(String, Vec<(PathBuf, ColorImage)>),
+    Shots(String, bool, Vec<(PathBuf, ColorImage)>),
     Symbol(String, ColorImage),
 }
 struct Shot {
@@ -230,16 +230,15 @@ impl Hub {
         });
     }
 
-    /// Screenshots liegen in jedem Projekt unter screenshots/1.png, 2.png … (auch .jpg),
-    /// ein eigenes Symbol unter icon.png. Alles wird zwischengespeichert.
+    /// Zeigt die Bilder aus dem Zwischenspeicher und holt sie bei Bedarf neu (siehe `bilder_holen`).
     fn bilder_laden(&self, neu: bool) {
-        let progs = self.progs.clone();
+        let (progs, en) = (self.progs.clone(), self.s.englisch);
         self.faden(move |send| {
             for teil in progs.chunks(4) {
                 std::thread::scope(|sc| {
                     for p in teil {
                         sc.spawn(move || {
-                            let o = system::cache().join("bilder").join(&p.id);
+                            let o = system::cache().join("screenshots").join(if en { "en" } else { "de" }).join(&p.id);
                             let _ = std::fs::create_dir_all(&o);
                             let zeigen = || {
                                 let v: Vec<_> = (1..=MAX_SHOTS)
@@ -248,35 +247,28 @@ impl Hub {
                                         Some((d.clone(), bild(&std::fs::read(&d).ok()?, 720)?))
                                     })
                                     .collect();
-                                send(Meldung::Shots(p.id.clone(), v));
+                                let n = v.len();
+                                send(Meldung::Shots(p.id.clone(), en, v));
                                 if let Some(b) = std::fs::read(o.join("icon")).ok().and_then(|b| bild(&b, 128)) {
                                     send(Meldung::Symbol(p.id.clone(), b));
                                 }
+                                n
                             };
-                            zeigen();
+                            let da = zeigen();
                             let marke = o.join("geprueft");
-                            let frisch = std::fs::metadata(&marke).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|e| e < Duration::from_secs(12 * STUNDE));
+                            // Ohne Bilder wird viel früher wieder nachgesehen.
+                            let frist = Duration::from_secs(if da == 0 { STUNDE / 6 } else { 12 * STUNDE });
+                            let frisch = std::fs::metadata(&marke).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|e| e < frist);
                             if frisch && !neu {
                                 return;
                             }
+                            // Bei Netzfehlern bleiben die alten Bilder stehen.
+                            let Ok(bilder) = bilder_holen(&p.repo, en) else { return };
                             for n in 1..=MAX_SHOTS {
-                                let mut da = None;
-                                for e in ["png", "jpg"] {
-                                    match netz::projektdatei(&p.repo, &format!("screenshots/{n}.{e}"), 20 << 20) {
-                                        Ok(b) => {
-                                            da = Some(b);
-                                            break;
-                                        }
-                                        Err(Fehler::Http(404)) => {}
-                                        Err(_) => return,
-                                    }
-                                }
-                                match da {
-                                    Some(b) => drop(std::fs::write(o.join(n.to_string()), b)),
-                                    None => {
-                                        (n..=MAX_SHOTS).for_each(|k| drop(std::fs::remove_file(o.join(k.to_string()))));
-                                        break;
-                                    }
+                                let d = o.join(n.to_string());
+                                match bilder.get(n - 1) {
+                                    Some(b) => drop(std::fs::write(d, b)),
+                                    None => drop(std::fs::remove_file(d)),
                                 }
                             }
                             if let Ok(b) = netz::projektdatei(&p.repo, "icon.png", 4 << 20) {
@@ -449,7 +441,9 @@ impl Hub {
                     self.bestand_lesen();
                     self.weiter();
                 }
-                Meldung::Shots(id, v) => {
+                // Nach einem Sprachwechsel können noch Bilder der anderen Sprache eintreffen.
+                Meldung::Shots(_, en, _) if en != self.s.englisch => {}
+                Meldung::Shots(id, _, v) => {
                     let v = v.into_iter().map(|(datei, b)| Shot { klein: ctx.load_texture(format!("{id}-klein"), b, glatt()), datei }).collect();
                     self.shots.insert(id, v);
                 }
@@ -478,6 +472,39 @@ impl Hub {
     }
 }
 
+/// Holt die Screenshots eines Projekts: zuerst screenshots/1.png, 2.png … (auch .jpg),
+/// sonst die Bilder, die auf der Projektseite (README) gezeigt werden.
+fn bilder_holen(repo: &str, en: bool) -> Result<Vec<Vec<u8>>, Fehler> {
+    let eine = |pfad: &str| match netz::projektdatei(repo, pfad, 20 << 20) {
+        Ok(b) => Ok(Some(b)),
+        Err(Fehler::Http(404)) => Ok(None),
+        Err(e) => Err(e),
+    };
+    let mut v = vec![];
+    for n in 1..=MAX_SHOTS {
+        let mut b = eine(&format!("screenshots/{n}.png"))?;
+        if b.is_none() {
+            b = eine(&format!("screenshots/{n}.jpg"))?;
+        }
+        match b {
+            Some(b) => v.push(b),
+            None => break,
+        }
+    }
+    if !v.is_empty() {
+        return Ok(v);
+    }
+    for readme in [if en { "README.en.md" } else { "README.de.md" }, "README.md"] {
+        let Some(t) = eine(readme)? else { continue };
+        for pfad in katalog::readme_bilder(&String::from_utf8_lossy(&t), en).iter().take(MAX_SHOTS) {
+            v.extend(eine(pfad)?);
+        }
+        if !v.is_empty() {
+            break;
+        }
+    }
+    Ok(v)
+}
 fn glatt() -> egui::TextureOptions {
     egui::TextureOptions { mipmap_mode: Some(egui::TextureFilter::Linear), ..egui::TextureOptions::LINEAR }
 }
@@ -596,6 +623,7 @@ impl Hub {
                         self.s.englisch = en;
                         self.fehler.clear();
                         self.speichern();
+                        self.bilder_laden(false);
                     }
                 }
             });
