@@ -179,6 +179,7 @@ mod imp {
         let eigen = std::env::var_os("APPIMAGE").filter(|_| a.id == HUB_ID).map(PathBuf::from);
         let ziel = eigen.clone().unwrap_or_else(|| daten().join("programme").join(format!("{}.AppImage", a.id)));
         std::fs::create_dir_all(ziel.parent().unwrap())?;
+        let neu_installiert = !ziel.exists();
         // Erst daneben ablegen, dann umbenennen: So bleibt ein laufendes Programm heil.
         let neu = ziel.with_extension("neu");
         std::fs::copy(&a.datei, &neu)?;
@@ -192,9 +193,19 @@ mod imp {
             let d = starter(&a.id);
             std::fs::create_dir_all(d.parent().unwrap())?;
             let name: String = a.name.chars().filter(|c| !c.is_control()).collect();
-            std::fs::write(d, format!("[Desktop Entry]\nType=Application\nName={name}\nExec=\"{}\" %F\nIcon={}\nCategories=Graphics;\n", ziel.display(), icon.display()))?;
+            std::fs::write(&d, format!("[Desktop Entry]\nType=Application\nName={name}\nExec=\"{}\" %F\nIcon={}\nCategories=Graphics;\n", ziel.display(), icon.display()))?;
+            if let Some(s) = schreibtisch(&a.id).filter(|s| neu_installiert && !s.exists()) {
+                if std::fs::copy(&d, &s).is_ok() {
+                    let _ = std::fs::set_permissions(&s, std::fs::Permissions::from_mode(0o755));
+                    ausgabe("gio", &["set", &s.to_string_lossy(), "metadata::trusted", "true"]);
+                }
+            }
         }
         Ok(Merker { tag: a.tag.clone(), version: a.tag.trim_start_matches(['v', 'V']).into(), paket: ziel.to_string_lossy().into() })
+    }
+    fn schreibtisch(id: &str) -> Option<PathBuf> {
+        let d = PathBuf::from(ausgabe("xdg-user-dir", &["DESKTOP"]).trim());
+        (d.is_absolute() && d != home() && d.is_dir()).then(|| d.join(format!("natorworks-{id}.desktop")))
     }
     fn starter(id: &str) -> PathBuf {
         xdg("XDG_DATA_HOME", ".local/share").join("applications").join(format!("natorworks-{id}.desktop"))
@@ -207,6 +218,9 @@ mod imp {
             _ => {
                 std::fs::remove_file(&i.paket).map_err(|e| SysFehler::Fehlgeschlagen(e.to_string()))?;
                 let _ = std::fs::remove_file(starter(id));
+                if let Some(s) = schreibtisch(id) {
+                    let _ = std::fs::remove_file(s);
+                }
                 let _ = std::fs::remove_file(daten().join("programme").join(format!("{id}.png")));
                 Ok(())
             }

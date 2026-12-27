@@ -41,13 +41,15 @@ fn agent(body: Duration) -> ureq::Agent {
         .timeout_recv_response(Some(Duration::from_secs(30)))
         .timeout_recv_body(Some(body))
         .http_status_as_error(false)
+        .max_idle_connections_per_host(12)
         .tls_config(TlsConfig::builder().root_certs(RootCerts::PlatformVerifier).build())
         .build()
         .into()
 }
 
 fn holen(url: &str, max: u64) -> Result<Vec<u8>, Fehler> {
-    let mut r = agent(Duration::from_secs(60)).get(url).call().map_err(|_| Fehler::KeineVerbindung)?;
+    static VERBINDUNG: std::sync::OnceLock<ureq::Agent> = std::sync::OnceLock::new();
+    let mut r = VERBINDUNG.get_or_init(|| agent(Duration::from_secs(60))).get(url).call().map_err(|_| Fehler::KeineVerbindung)?;
     let s = r.status().as_u16();
     if s == 429 || (s == 403 && r.headers().get("x-ratelimit-remaining").is_some_and(|v| v == "0")) {
         return Err(Fehler::Limit);

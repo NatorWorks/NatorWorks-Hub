@@ -1,5 +1,11 @@
 NatorWorks Hub – Änderungen
 
+Version 1.0.3 (27.12.2026)
+- Screenshots sind sofort zu sehen: Kleine Vorschaubilder sind fest eingebaut, große
+  Bilder werden erst beim Anklicken geladen
+- Bei der Installation entsteht eine Verknüpfung auf dem Schreibtisch
+- Das Fenster startet maximiert, auf breiten Bildschirmen mit zwei Spalten
+
 Version 1.0.2 (27.12.2026)
 - Behoben: Bei HDRminator stand das Programmsymbol an Stelle des ersten Screenshots.
   Symbole und Logos werden jetzt übersprungen

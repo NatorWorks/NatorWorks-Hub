@@ -25,6 +25,12 @@ pub fn symbol(id: &str) -> Option<&'static [u8]> {
     s!("alignator", "astronator", "hdrminator", "illuminator", "panoraminator", "rawinator", "retouchinator", "upscalinator", "gravinator", "plottinator", "hub", "cup")
 }
 
+/// Eingebaute kleine Vorschaubilder: So ist beim ersten Start sofort etwas zu sehen.
+pub fn vorschau(id: &str, en: bool) -> Option<&'static [u8]> {
+    macro_rules! v { ($($n:literal),*) => { match (id, en) { $(($n, false) => Some(include_bytes!(concat!("../assets/vorschau/de/", $n, ".jpg")).as_slice()), ($n, true) => Some(include_bytes!(concat!("../assets/vorschau/en/", $n, ".jpg")).as_slice()),)* _ => None } } }
+    v!("alignator", "astronator", "hdrminator", "illuminator", "panoraminator", "rawinator", "retouchinator", "upscalinator", "gravinator", "plottinator")
+}
+
 fn main() {
     if std::env::args().any(|a| a == "--version") {
         println!("NatorWorks Hub {}", env!("CARGO_PKG_VERSION"));
@@ -32,7 +38,7 @@ fn main() {
     }
     let icon = eframe::icon_data::from_png_bytes(symbol("hub").unwrap()).unwrap();
     let o = eframe::NativeOptions {
-        viewport: eframe::egui::ViewportBuilder::default().with_title("NatorWorks Hub").with_app_id("natorworks-hub").with_inner_size([1160.0, 780.0]).with_min_inner_size([720.0, 480.0]).with_icon(icon),
+        viewport: eframe::egui::ViewportBuilder::default().with_title("NatorWorks Hub").with_app_id("natorworks-hub").with_inner_size([1160.0, 780.0]).with_min_inner_size([720.0, 480.0]).with_maximized(true).with_icon(icon),
         ..Default::default()
     };
     if let Err(e) = eframe::run_native("natorworks-hub", o, Box::new(|cc| Ok(Box::new(app::Hub::neu(cc))))) {

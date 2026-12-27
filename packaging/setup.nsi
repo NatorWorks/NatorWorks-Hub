@@ -63,6 +63,11 @@ Section
   File AENDERUNGEN.txt
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortcut "$SMPROGRAMS\NatorWorks Hub.lnk" "$INSTDIR\natorworks-hub.exe"
+  ; Symbol auf dem Desktop nur einmal anlegen: Wer es löscht, bekommt es bei Updates nicht wieder.
+  ReadRegStr $2 HKCU "${REG}" Desktopsymbol
+  StrCmp $2 "1" +3
+  CreateShortcut "$DESKTOP\NatorWorks Hub.lnk" "$INSTDIR\natorworks-hub.exe"
+  WriteRegStr HKCU "${REG}" Desktopsymbol "1"
   WriteRegStr HKCU "${REG}" DisplayName "${NAME}"
   WriteRegStr HKCU "${REG}" DisplayVersion "${VERSION}"
   WriteRegStr HKCU "${REG}" Publisher "Sascha Pape"
@@ -89,6 +94,7 @@ Section Uninstall
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
   Delete "$SMPROGRAMS\NatorWorks Hub.lnk"
+  Delete "$DESKTOP\NatorWorks Hub.lnk"
   RMDir /r "$LOCALAPPDATA\NatorWorks Hub\cache"
   RMDir /r "$LOCALAPPDATA\NatorWorks Hub\daten"
   RMDir "$LOCALAPPDATA\NatorWorks Hub"

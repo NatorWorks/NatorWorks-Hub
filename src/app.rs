@@ -1,7 +1,7 @@
 use crate::katalog::{self, Art, Asset, Merker, Programm, Release, System, HUB_ID};
 use crate::netz::{self, Fehler};
 use crate::system::{self, Auftrag, Installiert, SysFehler};
-use crate::{symbol, Abbruch};
+use crate::{symbol, vorschau, Abbruch};
 use eframe::egui::{self, vec2, Align, Align2, Color32, ColorImage, Context, CornerRadius, FontFamily, FontId, Frame, Key, Layout, Margin, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, TextureHandle, Ui, Vec2};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -50,12 +50,10 @@ enum Meldung {
     Fertig(String, Option<Merker>),
     Fehler(String, String),
     AuftragEnde,
-    Shots(String, bool, Vec<(PathBuf, ColorImage)>),
+    Vorschau(String, bool, ColorImage),
+    Liste(String, bool, Vec<String>),
+    Gross(String, bool, usize, Option<ColorImage>),
     Symbol(String, ColorImage),
-}
-struct Shot {
-    datei: PathBuf,
-    klein: TextureHandle,
 }
 #[derive(PartialEq, Clone, Copy)]
 enum Ansicht {
@@ -72,7 +70,8 @@ enum Dialog {
 struct Gross {
     id: String,
     nr: usize,
-    bild: Option<TextureHandle>,
+    /// None: konnte nicht geladen werden
+    bilder: HashMap<usize, Option<TextureHandle>>,
 }
 #[derive(PartialEq)]
 enum Stand {
@@ -102,12 +101,15 @@ pub struct Hub {
     aktiv: bool,
     abbruch: HashMap<String, Abbruch>,
     auswahl: HashSet<String>,
-    shots: HashMap<String, Vec<Shot>>,
+    vorschau: HashMap<String, TextureHandle>,
+    listen: HashMap<String, Vec<String>>,
+    unterwegs: HashSet<(String, usize)>,
     symbole: HashMap<String, TextureHandle>,
     ansicht: Ansicht,
     dialog: Option<Dialog>,
     gross: Option<Gross>,
     hub_neu: bool,
+    bilder_seit_start: u8,
 }
 
 fn jetzt() -> u64 {
@@ -156,12 +158,15 @@ impl Hub {
             aktiv: false,
             abbruch: HashMap::new(),
             auswahl: HashSet::new(),
-            shots: HashMap::new(),
+            vorschau: HashMap::new(),
+            listen: HashMap::new(),
+            unterwegs: HashSet::new(),
             symbole: HashMap::new(),
             ansicht: Ansicht::Alle,
             dialog: None,
             gross: None,
             hub_neu: false,
+            bilder_seit_start: 0,
         };
         // Reste abgebrochener Downloads
         let _ = std::fs::remove_dir_all(system::cache().join("downloads"));
@@ -230,58 +235,74 @@ impl Hub {
         });
     }
 
-    /// Zeigt die Bilder aus dem Zwischenspeicher und holt sie bei Bedarf neu (siehe `bilder_holen`).
+    fn bildordner(id: &str, en: bool) -> PathBuf {
+        system::cache().join("vorschau").join(if en { "en" } else { "de" }).join(id)
+    }
+
+    /// Kleine Vorschaubilder sind sofort da: aus dem Zwischenspeicher oder fest eingebaut. Danach holt jeder
+    /// Faden nur die Bilderliste und das erste Bild. Alle weiteren Bilder kommen erst beim Anklicken.
     fn bilder_laden(&self, neu: bool) {
-        let (progs, en) = (self.progs.clone(), self.s.englisch);
-        self.faden(move |send| {
-            for teil in progs.chunks(4) {
-                std::thread::scope(|sc| {
-                    for p in teil {
-                        sc.spawn(move || {
-                            let o = system::cache().join("screenshots").join(if en { "en" } else { "de" }).join(&p.id);
-                            let _ = std::fs::create_dir_all(&o);
-                            let zeigen = || {
-                                let v: Vec<_> = (1..=MAX_SHOTS)
-                                    .filter_map(|n| {
-                                        let d = o.join(n.to_string());
-                                        Some((d.clone(), bild(&std::fs::read(&d).ok()?, 720)?))
-                                    })
-                                    .collect();
-                                let n = v.len();
-                                send(Meldung::Shots(p.id.clone(), en, v));
-                                if let Some(b) = std::fs::read(o.join("icon")).ok().and_then(|b| bild(&b, 128)) {
-                                    send(Meldung::Symbol(p.id.clone(), b));
-                                }
-                                n
-                            };
-                            let da = zeigen();
-                            let marke = o.join("geprueft");
-                            // Ohne Bilder wird viel früher wieder nachgesehen.
-                            let frist = Duration::from_secs(if da == 0 { STUNDE / 6 } else { 12 * STUNDE });
-                            // Eine neue Hub-Version holt alle Bilder einmal frisch.
-                            let gleich = std::fs::read(&marke).is_ok_and(|v| v == env!("CARGO_PKG_VERSION").as_bytes());
-                            let frisch = gleich && std::fs::metadata(&marke).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|e| e < frist);
-                            if frisch && !neu {
-                                return;
-                            }
-                            // Bei Netzfehlern bleiben die alten Bilder stehen.
-                            let Ok(bilder) = bilder_holen(&p.repo, en) else { return };
-                            for n in 1..=MAX_SHOTS {
-                                let d = o.join(n.to_string());
-                                match bilder.get(n - 1) {
-                                    Some(b) => drop(std::fs::write(d, b)),
-                                    None => drop(std::fs::remove_file(d)),
-                                }
-                            }
-                            if let Ok(b) = netz::projektdatei(&p.repo, "icon.png", 4 << 20) {
-                                let _ = std::fs::write(o.join("icon"), b);
-                            }
-                            let _ = std::fs::write(marke, env!("CARGO_PKG_VERSION"));
-                            zeigen();
-                        });
+        let en = self.s.englisch;
+        for p in self.progs.clone() {
+            self.faden(move |send| {
+                let o = Self::bildordner(&p.id, en);
+                let klein = |b: &[u8]| bild(b, 640);
+                let liste: Vec<String> = std::fs::read(o.join("liste.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+                let alt = std::fs::read(o.join("klein")).ok();
+                if let Some(b) = alt.as_deref().or(vorschau(&p.id, en)).and_then(klein) {
+                    send(Meldung::Vorschau(p.id.clone(), en, b));
+                }
+                if let Some(b) = std::fs::read(o.join("icon")).ok().and_then(|b| bild(&b, 128)) {
+                    send(Meldung::Symbol(p.id.clone(), b));
+                }
+                let da = !liste.is_empty();
+                send(Meldung::Liste(p.id.clone(), en, liste));
+                // Eine neue Hub-Version sieht einmal nach; ohne Bilder wird viel früher wieder nachgesehen.
+                let marke = o.join("geprueft");
+                let frist = Duration::from_secs(if da { 12 * STUNDE } else { STUNDE / 6 });
+                let frisch = std::fs::read(&marke).is_ok_and(|v| v == env!("CARGO_PKG_VERSION").as_bytes()) && std::fs::metadata(&marke).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|e| e < frist);
+                if frisch && !neu {
+                    return;
+                }
+                // Bei Netzfehlern bleibt alles, wie es ist.
+                let Ok((liste, erstes)) = bilder_suchen(&p.repo, en) else { return };
+                let _ = std::fs::remove_dir_all(o.join("gross"));
+                let _ = std::fs::create_dir_all(o.join("gross"));
+                send(Meldung::Liste(p.id.clone(), en, liste.clone()));
+                if let Some(b) = erstes {
+                    let _ = std::fs::write(o.join("gross").join(dateiname(&liste[0])), &b);
+                    if let Some((kb, ci)) = verkleinern(&b) {
+                        let _ = std::fs::write(o.join("klein"), kb);
+                        send(Meldung::Vorschau(p.id.clone(), en, ci));
                     }
-                });
-            }
+                }
+                let _ = std::fs::write(o.join("liste.json"), serde_json::to_vec(&liste).unwrap_or_default());
+                if let Ok(b) = netz::projektdatei(&p.repo, "icon.png", 4 << 20) {
+                    let _ = std::fs::write(o.join("icon"), b);
+                }
+                let _ = std::fs::write(marke, env!("CARGO_PKG_VERSION"));
+            });
+        }
+    }
+
+    /// Holt ein großes Bild, falls es noch nicht da oder unterwegs ist.
+    fn gross_holen(&mut self, id: &str, nr: usize) {
+        let en = self.s.englisch;
+        let Some(pfad) = self.listen.get(id).and_then(|l| l.get(nr)).cloned() else { return };
+        let Some(repo) = self.progs.iter().find(|p| p.id == id).map(|p| p.repo.clone()) else { return };
+        if !self.unterwegs.insert((id.to_string(), nr)) {
+            return;
+        }
+        let id = id.to_string();
+        self.faden(move |send| {
+            let d = Self::bildordner(&id, en).join("gross").join(dateiname(&pfad));
+            let b = std::fs::read(&d).ok().or_else(|| {
+                let b = netz::projektdatei(&repo, &pfad, 20 << 20).ok()?;
+                let _ = d.parent().map(std::fs::create_dir_all);
+                let _ = std::fs::write(&d, &b);
+                Some(b)
+            });
+            send(Meldung::Gross(id, en, nr, b.and_then(|b| bild(&b, 2048))));
         });
     }
 
@@ -444,10 +465,14 @@ impl Hub {
                     self.weiter();
                 }
                 // Nach einem Sprachwechsel können noch Bilder der anderen Sprache eintreffen.
-                Meldung::Shots(_, en, _) if en != self.s.englisch => {}
-                Meldung::Shots(id, _, v) => {
-                    let v = v.into_iter().map(|(datei, b)| Shot { klein: ctx.load_texture(format!("{id}-klein"), b, glatt()), datei }).collect();
-                    self.shots.insert(id, v);
+                Meldung::Vorschau(_, en, _) | Meldung::Liste(_, en, _) | Meldung::Gross(_, en, ..) if en != self.s.englisch => {}
+                Meldung::Vorschau(id, _, b) => drop(self.vorschau.insert(id.clone(), ctx.load_texture(format!("{id}-klein"), b, glatt()))),
+                Meldung::Liste(id, _, l) => drop(self.listen.insert(id, l)),
+                Meldung::Gross(id, _, nr, b) => {
+                    self.unterwegs.remove(&(id.clone(), nr));
+                    if let Some(g) = self.gross.as_mut().filter(|g| g.id == id) {
+                        g.bilder.insert(nr, b.map(|b| ctx.load_texture(format!("{id}-{nr}"), b, glatt())));
+                    }
                 }
                 Meldung::Symbol(id, b) => drop(self.symbole.insert(id.clone(), ctx.load_texture(id, b, glatt()))),
             }
@@ -474,39 +499,56 @@ impl Hub {
     }
 }
 
-/// Holt die Screenshots eines Projekts: zuerst screenshots/1.png, 2.png … (auch .jpg),
+/// Bilderliste eines Projekts und das erste Bild: zuerst screenshots/1.png, 2.png … (auch .jpg),
 /// sonst die Bilder, die auf der Projektseite (README) gezeigt werden.
-fn bilder_holen(repo: &str, en: bool) -> Result<Vec<Vec<u8>>, Fehler> {
+fn bilder_suchen(repo: &str, en: bool) -> Result<(Vec<String>, Option<Vec<u8>>), Fehler> {
     let eine = |pfad: &str| match netz::projektdatei(repo, pfad, 20 << 20) {
         Ok(b) => Ok(Some(b)),
         Err(Fehler::Http(404)) => Ok(None),
         Err(e) => Err(e),
     };
-    let mut v = vec![];
+    let (mut v, mut erstes) = (vec![], None);
     for n in 1..=MAX_SHOTS {
-        let mut b = eine(&format!("screenshots/{n}.png"))?;
-        if b.is_none() {
-            b = eine(&format!("screenshots/{n}.jpg"))?;
+        let mut da = false;
+        for e in ["png", "jpg"] {
+            let pfad = format!("screenshots/{n}.{e}");
+            if let Some(b) = eine(&pfad)? {
+                erstes.get_or_insert(b);
+                v.push(pfad);
+                da = true;
+                break;
+            }
         }
-        match b {
-            Some(b) => v.push(b),
-            None => break,
-        }
-    }
-    if !v.is_empty() {
-        return Ok(v);
-    }
-    for readme in [if en { "README.en.md" } else { "README.de.md" }, "README.md"] {
-        let Some(t) = eine(readme)? else { continue };
-        for pfad in katalog::readme_bilder(&String::from_utf8_lossy(&t), en).iter().take(MAX_SHOTS) {
-            // Kleine Bilder sind Symbole oder Abzeichen, keine Screenshots.
-            v.extend(eine(pfad)?.filter(|b| gross_genug(b)));
-        }
-        if !v.is_empty() {
+        if !da {
             break;
         }
     }
-    Ok(v)
+    if !v.is_empty() {
+        return Ok((v, erstes));
+    }
+    for readme in [if en { "README.en.md" } else { "README.de.md" }, "README.md"] {
+        let Some(t) = eine(readme)? else { continue };
+        v = katalog::readme_bilder(&String::from_utf8_lossy(&t), en);
+        v.truncate(MAX_SHOTS);
+        // Das erste Bild soll das Programm zeigen: kleine Bilder sind Symbole oder Abzeichen.
+        while let Some(p) = v.first() {
+            match eine(p)?.filter(|b| gross_genug(b)) {
+                Some(b) => return Ok((v, Some(b))),
+                None => drop(v.remove(0)),
+            }
+        }
+    }
+    Ok((v, None))
+}
+fn dateiname(pfad: &str) -> String {
+    pfad.chars().map(|c| if c.is_ascii_alphanumeric() || ".-_".contains(c) { c } else { '_' }).collect()
+}
+/// Kleine Fassung für die Karte: als Datei für den nächsten Start und gleich zum Anzeigen.
+fn verkleinern(b: &[u8]) -> Option<(Vec<u8>, ColorImage)> {
+    let i = image::load_from_memory(b).ok()?.resize(640, 640, image::imageops::FilterType::CatmullRom).to_rgb8();
+    let mut o = vec![];
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut o, 85).encode_image(&i).ok()?;
+    Some((o, ColorImage::from_rgb([i.width() as usize, i.height() as usize], &i)))
 }
 fn gross_genug(b: &[u8]) -> bool {
     image::ImageReader::new(std::io::Cursor::new(b)).with_guessed_format().ok().and_then(|r| r.into_dimensions().ok()).is_some_and(|(w, _)| w >= 500)
@@ -627,6 +669,7 @@ impl Hub {
                         self.s.englisch = en;
                         self.fehler.clear();
                         self.speichern();
+                        self.unterwegs.clear();
                         self.bilder_laden(false);
                     }
                 }
@@ -800,19 +843,19 @@ impl Hub {
 
     fn vorschau(&mut self, ui: &mut Ui, p: &Programm, g: Vec2) {
         let (r, resp) = ui.allocate_exact_size(g, Sense::click());
-        match self.shots.get(&p.id).filter(|s| !s.is_empty()) {
-            Some(s) => {
-                einpassen(ui, &s[0].klein, r);
+        match self.vorschau.get(&p.id) {
+            Some(t) => {
+                einpassen(ui, t, r);
                 let hell = resp.hovered() || resp.has_focus();
                 ui.painter().rect_stroke(r, 8.0, Stroke::new(if hell { 2.0_f32 } else { 1.0 }, if hell { GELB } else { RAND }), StrokeKind::Inside);
-                if s.len() > 1 {
-                    let t = format!("1 / {}", s.len());
+                let n = self.listen.get(&p.id).map_or(0, Vec::len);
+                if n > 1 {
                     let m = Rect::from_min_size(r.right_bottom() - vec2(50.0, 30.0), vec2(42.0, 22.0));
                     ui.painter().rect_filled(m, 6.0, Color32::from_black_alpha(190));
-                    ui.painter().text(m.center(), Align2::CENTER_CENTER, t, FontId::proportional(13.0), Color32::WHITE);
+                    ui.painter().text(m.center(), Align2::CENTER_CENTER, format!("1 / {n}"), FontId::proportional(13.0), Color32::WHITE);
                 }
                 if resp.on_hover_cursor(egui::CursorIcon::ZoomIn).on_hover_text(self.t("Zum Vergrößern anklicken", "Click to enlarge")).clicked() {
-                    self.gross = Some(Gross { id: p.id.clone(), nr: 0, bild: None });
+                    self.gross = Some(Gross { id: p.id.clone(), nr: 0, bilder: HashMap::new() });
                 }
             }
             None => {
@@ -959,28 +1002,39 @@ impl Hub {
     }
 
     fn grossbild(&mut self, ctx: &Context) {
+        let Some((id, nr)) = self.gross.as_ref().map(|g| (g.id.clone(), g.nr)) else { return };
+        let n = self.listen.get(&id).map_or(0, Vec::len).max(1);
+        // Das gezeigte und das nächste Bild holen, damit das Blättern flott geht.
+        for k in [nr, (nr + 1) % n] {
+            if self.gross.as_ref().is_some_and(|g| !g.bilder.contains_key(&k)) {
+                self.gross_holen(&id, k);
+            }
+        }
+        let klein = self.vorschau.get(&id).cloned().filter(|_| nr == 0);
         let Some(g) = &mut self.gross else { return };
-        let Some(s) = self.shots.get(&g.id).filter(|s| !s.is_empty()) else {
-            self.gross = None;
-            return;
-        };
-        let n = s.len();
         g.nr = g.nr.min(n - 1);
-        let t = g.bild.get_or_insert_with(|| match std::fs::read(&s[g.nr].datei).ok().and_then(|b| bild(&b, 2048)) {
-            Some(b) => ctx.load_texture("gross", b, glatt()),
-            None => s[g.nr].klein.clone(),
-        }).clone();
+        let stand = g.bilder.get(&nr).cloned();
+        let bild = stand.clone().flatten().or(klein);
         let titel = self.progs.iter().find(|p| p.id == g.id).map(|p| p.name.clone()).unwrap_or_default();
         let alles = ctx.screen_rect();
         let (mut zu, mut schritt) = (false, 0i32);
         egui::Area::new("grossbild".into()).order(egui::Order::Foreground).fixed_pos(alles.min).show(ctx, |ui| {
             let r = ui.allocate_rect(alles, Sense::click());
-            let p = ui.painter();
+            let p = ui.painter().clone();
             p.rect_filled(alles, 0.0, Color32::from_black_alpha(225));
             let feld = Rect::from_min_max(alles.min + vec2(if n > 1 { 76.0 } else { 24.0 }, 58.0), alles.max - vec2(if n > 1 { 76.0 } else { 24.0 }, 28.0));
-            let gr = t.size_vec2();
-            let f = (feld.width() / gr.x).min(feld.height() / gr.y).min(1.5);
-            egui::Image::new(&t).corner_radius(CornerRadius::same(6)).paint_at(ui, Rect::from_center_size(feld.center(), gr * f));
+            if let Some(t) = &bild {
+                let gr = t.size_vec2();
+                // Die kleine Fassung füllt schon den Platz des großen Bildes, bis es da ist.
+                let f = (feld.width() / gr.x).min(feld.height() / gr.y).min(if gr.x < 700.0 { 3.0 } else { 1.5 });
+                egui::Image::new(t).corner_radius(CornerRadius::same(6)).paint_at(ui, Rect::from_center_size(feld.center(), gr * f));
+            } else if stand.is_some() {
+                p.text(feld.center(), Align2::CENTER_CENTER, if self.s.englisch { "The image could not be loaded." } else { "Das Bild konnte nicht geladen werden." }, FontId::proportional(17.0), LEISE);
+            }
+            if stand.is_none() && self.listen.get(&id).is_some_and(|l| !l.is_empty()) {
+                let c = if bild.is_some() { alles.center_top() + vec2(0.0, 30.0) } else { feld.center() };
+                ui.put(Rect::from_center_size(c, Vec2::splat(30.0)), egui::Spinner::new().size(26.0));
+            }
             let kopf = if n > 1 { format!("{titel}   {} / {n}", g.nr + 1) } else { titel };
             p.text(alles.min + vec2(24.0, 30.0), Align2::LEFT_CENTER, kopf, fett(18.0), Color32::WHITE);
             zu |= ui.put(Rect::from_center_size(alles.right_top() + vec2(-74.0, 30.0), vec2(108.0, 34.0)), egui::Button::new(if self.s.englisch { "Close" } else { "Schließen" })).clicked();
@@ -1002,7 +1056,6 @@ impl Hub {
         });
         if schritt != 0 && n > 1 {
             g.nr = (g.nr as i32 + schritt).rem_euclid(n as i32) as usize;
-            g.bild = None;
         }
         if zu {
             self.gross = None;
@@ -1043,6 +1096,14 @@ fn streifen(ui: &mut Ui, c: Color32, f: impl FnOnce(&mut Ui)) {
 impl eframe::App for Hub {
     fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
         self.post(ctx);
+        // Unter X11 wirkt das Maximieren erst, wenn das Fenster zu sehen ist.
+        if self.bilder_seit_start < 6 {
+            self.bilder_seit_start += 1;
+            if self.bilder_seit_start >= 3 && ctx.input(|i| i.viewport().maximized) != Some(true) {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true));
+            }
+            ctx.request_repaint_after(Duration::from_millis(60));
+        }
         // Bleibt der Hub offen, sucht er alle sechs Stunden von selbst.
         if !self.prueft && self.s.geprueft > 0 && jetzt().saturating_sub(self.s.geprueft) > 6 * STUNDE && self.pruef_fehler.is_none() {
             self.pruefen();
@@ -1062,9 +1123,20 @@ impl eframe::App for Hub {
             }
             let schluessel = match self.ansicht { Ansicht::Alle => "alle", Ansicht::Installiert => "inst", Ansicht::Updates => "upd", Ansicht::Gruppe(g) => g };
             egui::ScrollArea::vertical().id_salt(schluessel).auto_shrink(false).show(ui, |ui| {
-                ui.set_max_width((ui.available_width() - 12.0).min(1100.0));
-                for p in &v {
-                    ui.push_id(&p.id, |ui| self.karte(ui, p));
+                ui.set_max_width((ui.available_width() - 12.0).min(2200.0));
+                // Auf breiten Bildschirmen stehen zwei Karten nebeneinander.
+                if ui.available_width() > 1250.0 {
+                    for paar in v.chunks(2) {
+                        ui.columns(2, |sp| {
+                            for (ui, p) in sp.iter_mut().zip(paar) {
+                                ui.push_id(&p.id, |ui| self.karte(ui, p));
+                            }
+                        });
+                    }
+                } else {
+                    for p in &v {
+                        ui.push_id(&p.id, |ui| self.karte(ui, p));
+                    }
                 }
                 ui.add_space(14.0);
             });

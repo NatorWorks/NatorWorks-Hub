@@ -36,6 +36,7 @@ Description: Alle Nator-Programme installieren und aktualisieren
  Installiert, aktualisiert und öffnet die Nator-Programme für Astrofotografie,
  Fotobearbeitung und Werkstatt. Oberfläche auf Deutsch und Englisch.
 C
+for s in postinst postrm; do { echo "#!/bin/sh"; cat packaging/schreibtisch.sh; } > build/deb/DEBIAN/$s; chmod 755 build/deb/DEBIAN/$s; done  # Symbol auf dem Schreibtisch
 dpkg-deb -Zxz --root-owner-group -b build/deb dist/natorworks-hub_${V}_amd64.deb
 # RPM
 cat > build/hub.spec <<C
@@ -65,6 +66,7 @@ cp -a $R/. %{buildroot}/
 /usr/share/icons/hicolor/scalable/apps/natorworks-hub.svg
 /usr/share/doc/natorworks-hub
 C
+{ echo %post; cat packaging/schreibtisch.sh; echo %postun; cat packaging/schreibtisch.sh; } >> build/hub.spec
 rpmbuild -bb --quiet --target x86_64 --define "_topdir $PWD/build/rpm" --define "_rpmfilename %%{NAME}-%%{VERSION}.%%{ARCH}.rpm" build/hub.spec
 cp build/rpm/RPMS/*.rpm dist/
 # AppImage
