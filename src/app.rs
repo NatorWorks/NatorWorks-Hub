@@ -34,9 +34,14 @@ struct Speicher {
     katalog: String,
 }
 
+/// Die Paketverwaltung verträgt immer nur einen Auftrag. Laden darf nebenher weiterlaufen.
+static PAKETE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 #[derive(Clone)]
 enum Lauf {
     Wartet,
+    /// Deinstallation wartet, bis die laufende Installation fertig ist
+    WartetWeg,
     Laedt(u64, u64),
     Installiert,
     Entfernt,
@@ -50,6 +55,7 @@ enum Meldung {
     Fertig(String, Option<Merker>),
     Fehler(String, String),
     AuftragEnde,
+    EntferntEnde,
     Vorschau(String, bool, ColorImage),
     Liste(String, bool, Vec<String>),
     Gross(String, bool, usize, Option<ColorImage>),
@@ -388,6 +394,7 @@ impl Hub {
                 }
             }
             if !auf.is_empty() {
+                let _sperre = PAKETE.lock().unwrap_or_else(|e| e.into_inner());
                 for (a, r) in auf.iter().zip(system::installieren(&auf)) {
                     match r {
                         Ok(m) => send(Meldung::Fertig(a.id.clone(), Some(m))),
@@ -407,14 +414,20 @@ impl Hub {
         let (Some(i), Some(p)) = (self.bestand.get(&id).cloned(), self.progs.iter().find(|p| p.id == id)) else { return };
         let (name, en) = (p.name.clone(), self.s.englisch);
         self.fehler.remove(&id);
-        self.laeufe.insert(id.clone(), Lauf::Entfernt);
-        self.aktiv = true;
+        self.laeufe.insert(id.clone(), Lauf::WartetWeg);
+        let ab = Abbruch::default();
+        self.abbruch.insert(id.clone(), ab.clone());
         self.faden(move |send| {
+            let _sperre = PAKETE.lock().unwrap_or_else(|e| e.into_inner());
+            if ab.ist() {
+                return;
+            }
+            send(Meldung::Lauf(id.clone(), Lauf::Entfernt));
             match system::entfernen(&id, &name, &i) {
                 Ok(()) => send(Meldung::Fertig(id, None)),
                 Err(e) => send(Meldung::Fehler(id, systext(&e, en))),
             }
-            send(Meldung::AuftragEnde);
+            send(Meldung::EntferntEnde);
         });
     }
 
@@ -457,6 +470,7 @@ impl Hub {
                     self.laeufe.remove(&id);
                     self.fehler.insert(id, t);
                 }
+                Meldung::EntferntEnde => self.bestand_lesen(),
                 Meldung::AuftragEnde => {
                     self.aktiv = false;
                     self.bestand_lesen();
@@ -749,7 +763,7 @@ impl Hub {
         if self.hub_neu {
             streifen(ui, GRUEN, |ui| {
                 ui.label(RichText::new(self.t("Der Hub wurde aktualisiert.", "Hub has been updated.")).color(TEXT));
-                if !self.aktiv && hauptknopf(ui, self.t("Neu starten", "Restart")).clicked() {
+                if self.laeufe.is_empty() && hauptknopf(ui, self.t("Neu starten", "Restart")).clicked() {
                     system::neustart();
                     ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
                 }
@@ -779,6 +793,10 @@ impl Hub {
                 ui.label(RichText::new(self.t("Wartet …", "Waiting …")).color(LEISE));
                 stopp = true;
             }
+            Lauf::WartetWeg => {
+                ui.label(RichText::new(self.t("Wird nach der laufenden Installation deinstalliert …", "Will be uninstalled after the current installation …")).color(LEISE));
+                stopp = true;
+            }
             Lauf::Laedt(n, g) => {
                 let a = *n as f32 / (*g).max(1) as f32;
                 let (r, _) = ui.allocate_exact_size(vec2(150.0, 8.0), Sense::hover());
@@ -793,14 +811,14 @@ impl Hub {
             }
             Lauf::Entfernt => {
                 ui.spinner();
-                ui.label(RichText::new(self.t("Wird entfernt …", "Removing …")).color(LEISE));
+                ui.label(RichText::new(self.t("Wird deinstalliert …", "Uninstalling …")).color(LEISE));
             }
         }
         if stopp && knopf(ui, self.t("Abbrechen", "Cancel")).clicked() {
             if let Some(a) = self.abbruch.get(id) {
                 a.setzen();
             }
-            if self.schlange.iter().any(|x| x == id) {
+            if matches!(l, Lauf::WartetWeg) || self.schlange.iter().any(|x| x == id) {
                 self.schlange.retain(|x| x != id);
                 self.laeufe.remove(id);
             }
@@ -934,7 +952,7 @@ impl Hub {
                 self.fehler.insert(p.id.clone(), self.t("Das Programm ließ sich nicht öffnen. Bitte über das Startmenü versuchen.", "The program could not be opened. Please try the start menu.").into());
             }
         }
-        if ui.add_enabled(!self.aktiv, egui::Button::new(self.t("Entfernen", "Remove"))).clicked() {
+        if knopf(ui, self.t("Deinstallieren", "Uninstall")).clicked() {
             self.dialog = Some(Dialog::Entfernen(p.id.clone()));
         }
     }
@@ -953,11 +971,11 @@ impl Hub {
             let text = |ui: &mut Ui, t: &str| drop(ui.add(egui::Label::new(RichText::new(t).color(TEXT)).wrap()));
             match d {
                 Dialog::Entfernen(id) => {
-                    titel(ui, if self.s.englisch { format!("Remove {}?", name(id)) } else { format!("{} entfernen?", name(id)) });
+                    titel(ui, if self.s.englisch { format!("Uninstall {}?", name(id)) } else { format!("{} deinstallieren?", name(id)) });
                     text(ui, self.t("Das Programm wird deinstalliert. Deine Bilder und Projekte bleiben erhalten.", "The program will be uninstalled. Your pictures and projects are kept."));
                     ui.add_space(12.0);
                     ui.horizontal(|ui| {
-                        if hauptknopf(ui, self.t("Entfernen", "Remove")).clicked() {
+                        if hauptknopf(ui, self.t("Deinstallieren", "Uninstall")).clicked() {
                             weg = Some(id.clone());
                         }
                         zu |= knopf(ui, self.t("Behalten", "Keep")).clicked();

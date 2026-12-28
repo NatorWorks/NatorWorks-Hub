@@ -1,5 +1,10 @@
 NatorWorks Hub – Änderungen
 
+Version 1.0.6 (28.12.2026)
+- Programme lassen sich auch deinstallieren, während andere geladen,
+  installiert oder aktualisiert werden
+- Der Knopf „Entfernen“ heißt jetzt „Deinstallieren“
+
 Version 1.0.5 (28.12.2026)
 - Der Hub startet in einem normalen Fenster statt maximiert
 

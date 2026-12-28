@@ -211,7 +211,7 @@ mod tests {
     }
     #[test]
     fn katalog() {
-        assert_eq!(eingebaut().len(), 10);
+        assert_eq!(eingebaut().len(), 11);
         let boese = r#"{"programme":[{"id":"x","name":"X","repo":"Fremd/X","gruppe":"foto","pakete":["x"],"kurz":{"de":"","en":""},"info":{"de":"","en":""}}]}"#;
         assert!(lesen(boese).is_none());
         assert!(lesen(&boese.replace("Fremd/X", "NatorWorks/../X")).is_none());
