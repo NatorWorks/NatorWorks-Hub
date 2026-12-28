@@ -28,7 +28,7 @@
       "kurz": { "de": "Lasergravur und CNC-Fräsen mit GRBL", "en": "Laser engraving and CNC milling with GRBL" },
       "info": { "de": "Steuert Lasergravierer mit GRBL. Mit einstellbarer Laserstärke, schwachem Fokuslicht per Klick und manueller Z-Achse. Neu ab Version 1.1: Carvinator zum Fräsen mit der CNC 3018, mit Vorschau und 3D-Reliefs aus Fotos.", "en": "Controls GRBL laser engravers. With adjustable laser power, a one-click low-power focus light and manual Z axis. New from version 1.1: Carvinator for milling with the CNC 3018, with preview and 3D reliefs from photos." } },
     { "id": "plottinator", "name": "Plottinator", "repo": "NatorWorks/Plottinator", "gruppe": "werkstatt", "pakete": ["plottinator"],
-      "kurz": { "de": "Schneiden mit Silhouette-Plottern", "en": "Cutting with Silhouette plotters" },
-      "info": { "de": "Entwirft Schneidevorlagen und schickt sie per USB oder Bluetooth an Silhouette-Schneideplotter. Oberfläche auf Deutsch und Englisch.", "en": "Lets you design cutting files and send them to Silhouette cutting plotters via USB or Bluetooth. Interface in German and English." } }
+      "kurz": { "de": "Gestalten und Schneiden mit Schneideplottern", "en": "Design and cut with cutting plotters" },
+      "info": { "de": "Entwirft Schneidevorlagen und schickt sie per USB oder Bluetooth direkt an Schneideplotter von Silhouette und Craft Robo. Für andere Plotter speichert es den Auftrag als HPGL-Datei.", "en": "Lets you design cutting files and send them directly to Silhouette and Craft Robo cutters via USB or Bluetooth. For other plotters it saves the job as an HPGL file." } }
   ]
 }
