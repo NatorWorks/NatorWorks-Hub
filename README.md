@@ -8,7 +8,7 @@ Alle Nator-Programme an einem Ort: installieren, aktualisieren und öffnen.
 
 | Astrofotografie | Fotobearbeitung | Werkstatt |
 |---|---|---|
-| Alignator, Astronator | HDRminator, Illuminator, Panoraminator, Rawinator, Retouchinator, Upscalinator | Gravinator, Plottinator |
+| Alignator, Astronator | HDRminator, Illuminator, Luminator, Panoraminator, Rawinator, Retouchinator, Upscalinator | Gravinator, Plottinator |
 
 ## Installieren
 
